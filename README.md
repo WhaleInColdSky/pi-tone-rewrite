@@ -45,7 +45,7 @@ pi install ~/path/to/pi-tone-rewrite    # from a checkout, live edits, no copy
 
 | Command | Effect |
 | --- | --- |
-| `/tone` | Pick a tone (shown as `<folder>/<name>`, active marked `【当前】`) |
+| `/tone` | Pick a tone (shown as `<folder>/<name>`, active marked `[current]`) |
 | `/tone <name>` | Switch now |
 | `/tone off` | Plain replies again |
 | `/tone:minchar <n>` | Leave replies shorter than `n` characters alone (default 80) |
@@ -119,6 +119,11 @@ Because the rewrite is a custom entry, it never reaches the provider and is neve
 npm test     # request building + tone loading + config
 npm run check
 ```
+
+## Special Thanks
+
+[LINUX DO](https://linux.do/)
+[UfoMiao/zcf](https://github.com/UfoMiao/zcf) catgirl enlightment...
 
 ## License
 

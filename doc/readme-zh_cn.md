@@ -118,6 +118,11 @@ npm test     # 请求构建 + 语气加载 + 配置
 npm run check
 ```
 
+## 特别感谢
+
+[LINUX DO](https://linux.do/)
+[UfoMiao/zcf](https://github.com/UfoMiao/zcf) 猫娘启蒙...
+
 ## 许可证
 
 MIT
