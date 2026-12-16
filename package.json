@@ -1,6 +1,6 @@
 {
   "name": "pi-tone-rewrite",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Restyle Pi's replies after output finishes.",
   "type": "module",
   "license": "MIT",
