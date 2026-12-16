@@ -25,7 +25,7 @@ import type { AutocompleteItem, AutocompleteProvider, TUI } from "@earendil-work
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { BLOCK_TYPE, REMOVED_TYPE, buildRequest, extractText, type BlockData } from "./block.ts";
 import { installCopyFrameFilter } from "./copy.ts";
-import { DEFAULT_CONFIG, detectLanguage, findTone, isOff, loadTones, localize, modelConfigProviders, PROVIDER_CURRENT, PROVIDER_SUBAGENT, readConfig, readSubagentTarget, releaseBundledTones, saveConfig, toneArgumentCompletions, toneDirs, userTonesDir, type Config, type Tone } from "./tones.ts";
+import { DEFAULT_CONFIG, detectLanguage, findTone, isOff, loadTones, localize, modelConfigProviders, PROVIDER_CURRENT, PROVIDER_SUBAGENT, readConfig, readSubagentTarget, releaseBundledTones, saveConfig, toneArgumentCompletions, toneDirs, toneId, userTonesDir, type Config, type Tone } from "./tones.ts";
 import { appendLive, beginLive, blockTitle, completeLive, hideBlock, markHidden, renderBlock, resetViewState, settleLive } from "./view.ts";
 
 /** Footer status key, one for the whole extension so a stuck rewrite cannot stack hints. */
@@ -160,7 +160,7 @@ function textOf(message: AssistantMessage): string {
 /** Language of recent conversation: latest text plus the last few user/assistant messages. */
 function conversationLanguage(ctx: ExtensionContext, fallback: string): string | undefined {
 	const parts: string[] = [fallback.slice(0, 4000)];
-	const entries = ctx.sessionManager.getEntries();
+	const entries = ctx.sessionManager.getBranch();
 	for (let index = entries.length - 1; index >= 0 && parts.length < 5; index--) {
 		const entry = entries[index];
 		if (entry.type !== "message") continue;
@@ -322,6 +322,7 @@ export default function toneExtension(pi: ExtensionAPI): void {
 				notifyOnce(ctx, `Tone "${config.tone}" not found. Run /tone to pick one.`);
 				return;
 			}
+			current = toneId(active);
 			warned = undefined;
 		} catch (error) {
 			notifyOnce(ctx, `Tone: ${(error as Error).message}`);
@@ -377,7 +378,7 @@ export default function toneExtension(pi: ExtensionAPI): void {
 		const statusLabel = `${blockTitle(emoteChoice, overrideHint)} ${localize("改写中…", "Rewriting…")}`;
 		let phase: "running" | "aborted" | "failed" | "empty" = "running";
 		try {
-			pi.appendEntry<BlockData>(BLOCK_TYPE, { tone: tone.name, text: "", draft: token, emote: emoteChoice, overrideHint });
+			pi.appendEntry<BlockData>(BLOCK_TYPE, { tone: toneId(tone), text: "", draft: token, emote: emoteChoice, overrideHint });
 			ctx.ui.setStatus(STATUS_KEY, statusLabel);
 			ctx.ui.setWorkingMessage(`${statusLabel} (${keyText("app.interrupt")} ${localize("取消", "cancel")})`);
 
@@ -407,7 +408,7 @@ export default function toneExtension(pi: ExtensionAPI): void {
 				return;
 			}
 			pi.appendUsage({ kind: "tone_rewrite", provider: model.provider, model: model.id, usage: response.usage });
-			pi.appendEntry<BlockData>(BLOCK_TYPE, { tone: tone.name, text: styled, emote: emoteChoice, overrideHint });
+			pi.appendEntry<BlockData>(BLOCK_TYPE, { tone: toneId(tone), text: styled, emote: emoteChoice, overrideHint });
 		} catch (error) {
 			if (ctx.signal?.aborted) phase = "aborted";
 			else {
@@ -423,7 +424,7 @@ export default function toneExtension(pi: ExtensionAPI): void {
 			} else {
 				// Persist partial text and phase as a final block so a resumed session keeps it.
 				const partial = settleLive(token, phase) ?? "";
-				pi.appendEntry<BlockData>(BLOCK_TYPE, { tone: tone.name, text: partial, phase, emote: emoteChoice, overrideHint });
+				pi.appendEntry<BlockData>(BLOCK_TYPE, { tone: toneId(tone), text: partial, phase, emote: emoteChoice, overrideHint });
 				completeLive(token);
 				invalidateTranscript();
 			}
@@ -481,10 +482,10 @@ export default function toneExtension(pi: ExtensionAPI): void {
 				const rows = [
 					{ value: "off", name: "off", description: offLabel, isCurrent: config.tone === null },
 					...choices.map(tone => ({
-						value: tone.name,
-						name: tone.pack ? `${tone.pack}/${tone.name}` : tone.name,
+						value: toneId(tone),
+						name: toneId(tone),
 						description: tone.description,
-						isCurrent: tone.name === config.tone,
+						isCurrent: toneId(tone).toLowerCase() === (config.tone ?? "").toLowerCase(),
 					})),
 				];
 				const markerWidth = visibleWidth(marker);
@@ -517,10 +518,11 @@ export default function toneExtension(pi: ExtensionAPI): void {
 				return;
 			}
 
-			await saveConfigAndApply({ ...config, tone: tone.name });
-			current = tone.name;
+			const id = toneId(tone);
+			await saveConfigAndApply({ ...config, tone: id });
+			current = id;
 			active = tone;
-			ctx.ui.notify(`Tone: ${tone.name}. Applies from the next reply.`, "info");
+			ctx.ui.notify(`Tone: ${id}. Applies from the next reply.`, "info");
 		},
 	});
 
@@ -670,9 +672,11 @@ export default function toneExtension(pi: ExtensionAPI): void {
 	pi.registerCommand("tone:rewrite", {
 		description: "Rewrite the last reply again with the current tone (replaces the old block)",
 		handler: async (_args, ctx) => {
-			const entries = ctx.sessionManager.getEntries();
+			// Only the active branch counts: after /tree navigation, entries from other
+			// branches (including the pre-switch reply) are still in the session file.
+			const entries = ctx.sessionManager.getBranch();
 
-			// Last assistant message in the session is the canonical answer of the last round.
+			// Last assistant message on the active branch is the canonical answer of the last round.
 			let text: string | undefined;
 			let assistantIndex = -1;
 			for (let index = entries.length - 1; index >= 0; index--) {
@@ -705,7 +709,7 @@ export default function toneExtension(pi: ExtensionAPI): void {
 				return;
 			}
 			applyConfig(config);
-			current = tone.name;
+			current = toneId(tone);
 			active = tone;
 
 			const model = await resolveRewriteModel(ctx, config.provider, config.model);

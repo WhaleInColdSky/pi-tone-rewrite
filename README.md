@@ -45,8 +45,8 @@ pi install ~/path/to/pi-tone-rewrite    # from a checkout, live edits, no copy
 
 | Command | Effect |
 | --- | --- |
-| `/tone` | Pick a tone (shown as `<folder>/<name>`, active marked `[current]`) |
-| `/tone <name>` | Switch now |
+| `/tone` | Pick a tone (id `<folder>/<name>`, active marked `[current]`) |
+| `/tone <id>` | Switch now, e.g. `/tone builtin/catgirl` (bare name still accepted when unique) |
 | `/tone off` | Plain replies again |
 | `/tone:minchar <n>` | Leave replies shorter than `n` characters alone (default 80) |
 | `/tone:provider` | Choose the rewrite provider (current conversation, subagent, or configured provider) and its model |
@@ -90,7 +90,7 @@ Search folders, later wins on a name clash:
 The tone is re-read for each prompt, so edits apply without a reload. The choice lives in `~/.pi/agent/extensions/pi-tone-rewrite/config.json`:
 
 ```json
-{ "tone": "catgirl", "minChars": 80, "provider": "current", "model": null, "emote": "🎀", "overrideHint": null }
+{ "tone": "builtin/catgirl", "minChars": 80, "provider": "current", "model": null, "emote": "🎀", "overrideHint": null }
 ```
 
 `"tone": "off"` disables it. `provider` can be `current` (the conversation's model/provider), `subagent` (the default provider/model from pi-subagents settings, falling back to the conversation model), a provider id declared in `models.json`, or any authenticated/extension-registered provider in Pi's model registry. When choosing an explicit provider, `/tone:provider` prompts for a model from that provider and stores it in `model`; `null` lets the rewrite auto-pick a model. `emote` is the emoji prefix in the block title (default `🎀`; `null` or `""` omits it), and `overrideHint` replaces the default localized title (`Tone rewrite`, or its Chinese equivalent when the system locale is Chinese).

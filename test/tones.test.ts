@@ -23,6 +23,7 @@ import {
 	syncBundledTones,
 	toneArgumentCompletions,
 	toneDirs,
+	toneId,
 } from "../src/tones.ts";
 
 const agentDir = await mkdtemp(join(tmpdir(), "pi-tone-rewrite-"));
@@ -52,7 +53,22 @@ test("strips frontmatter out of the prompt body", async () => {
 test("matches tone names case-insensitively and trims", async () => {
 	const { tones } = await loadTones([PRESETS]);
 	assert.ok(findTone(tones, " Catgirl "));
+	assert.ok(findTone(tones, " BUILTIN/catgirl "));
 	assert.equal(findTone(tones, "nope"), undefined);
+});
+
+test("keeps tones with the same name in different packs separate", async () => {
+	const root = await mkdtemp(join(tmpdir(), "pi-tone-rewrite-tones-"));
+	for (const [pack, body] of [["builtin", "内置猫娘提示词。"], ["custom", "自定义猫娘提示词。"]] as const) {
+		const dir = join(root, pack, "zh-CN");
+		await mkdir(dir, { recursive: true });
+		await writeFile(join(dir, "catgirl.md"), `---\nname: catgirl\ndescription: ${pack}\n---\n\n${body}\n`);
+	}
+	const { tones } = await loadTones([root]);
+	assert.deepEqual(tones.map(toneId).sort(), ["builtin/catgirl", "custom/catgirl"]);
+	assert.equal(promptFor(findTone(tones, "builtin/catgirl")!, languageOrderFor("zh-cn")), "内置猫娘提示词。");
+	assert.equal(promptFor(findTone(tones, "custom/catgirl")!, languageOrderFor("zh-cn")), "自定义猫娘提示词。");
+	assert.ok(findTone(tones, "builtin/catgirl") !== findTone(tones, "custom/catgirl"));
 });
 
 test("ignores missing preset directories", async () => {

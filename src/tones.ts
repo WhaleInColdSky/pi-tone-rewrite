@@ -50,7 +50,7 @@ export const PROVIDER_SUBAGENT = "subagent";
 export const DEFAULT_EMOTE = "🎀";
 export const PRESETS = fileURLToPath(new URL("./tones/", import.meta.url));
 export const DEFAULT_CONFIG: Config = {
-	tone: "catgirl",
+	tone: "builtin/catgirl",
 	minChars: 80,
 	provider: PROVIDER_CURRENT,
 	model: null,
@@ -72,6 +72,14 @@ export function toneDirs(cwd: string, trusted: boolean): string[] {
 
 export const isOff = (name: string | null | undefined): boolean =>
 	name === null || name === undefined || name.trim().toLowerCase() === OFF;
+
+/**
+ * Stable tone id: `<pack>/<name>` when the file lives in a pack folder (e.g. `builtin/catgirl`),
+ * otherwise the bare name. Separate packs may carry tones with the same file/name, so identity
+ * always includes the pack; the name alone stays a legacy/fallback alias.
+ */
+export const toneId = (tone: Pick<Tone, "name" | "pack">): string =>
+	tone.pack ? `${tone.pack}/${tone.name}` : tone.name;
 
 /** Language folder name, e.g. `zh-CN`, `en`, `ja-JP`. */
 const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i;
@@ -314,13 +322,13 @@ export async function loadTones(dirs: string[]): Promise<{ tones: Tone[]; broken
 	for (const dir of dirs) {
 		const files = await markdownFiles(dir);
 		files.sort((a, b) => languageRank(a.rel, order) - languageRank(b.rel, order) || a.path.localeCompare(b.path));
-		// One language wins per tone name inside a directory; later directories override earlier ones.
+		// One language wins per tone id inside a directory; later directories override earlier ones.
 		const local = new Map<string, Tone>();
 		for (const { path, rel } of files) {
 			try {
 				const variant = await readTone(path, languageOf(rel), packOf(rel, languageOf(rel)));
 				if (!variant.prompt.trim()) throw new Error("empty tone");
-				const key = variant.name.toLowerCase();
+				const key = toneId(variant).toLowerCase();
 				let tone = local.get(key);
 				if (!tone) {
 					tone = { name: variant.name, description: variant.description, prompt: variant.prompt, sourceDir: dir, variants: [] };
@@ -365,11 +373,12 @@ export function toneArgumentCompletions(
 	}
 
 	for (const tone of tones) {
-		const display = tone.pack ? `${tone.pack}/${tone.name}` : tone.name;
+		const display = toneId(tone);
 		const full = display.toLowerCase();
 		const base = tone.name.toLowerCase();
 		if (query && !full.startsWith(lower) && !base.startsWith(lower)) continue;
-		const current = tone.name === active ? marker : "";
+		const activeLower = (active ?? "").toLowerCase();
+		const current = full === activeLower || base === activeLower ? marker : "";
 		items.push({
 			value: display,
 			label: `${current}${display}`,
@@ -381,11 +390,10 @@ export function toneArgumentCompletions(
 
 export const findTone = (tones: Tone[], name: string): Tone | undefined => {
 	const key = name.trim().toLowerCase();
-	return tones.find(tone => {
-		const base = tone.name.toLowerCase();
-		const full = tone.pack ? `${tone.pack.toLowerCase()}/${base}` : base;
-		return base === key || full === key;
-	});
+	const byId = tones.find(tone => toneId(tone).toLowerCase() === key);
+	if (byId) return byId;
+	// Backward compatibility: old configs stored just the bare tone name.
+	return tones.find(tone => tone.name.toLowerCase() === key);
 };
 
 export async function readConfig(): Promise<Config> {
